@@ -28,9 +28,9 @@ class CoreTest(unittest.TestCase):
         with patch.object(core,"gleif_search",return_value={"entries":[{"name":"X Kft.","registration_number":"01-09-123456"}],"scope":""}):
             self.assertEqual(core.gleif_check("X Kft.")["status"],"reszleges")
     def test_all_sources_failed(self):
-        with patch.object(core,"nav_check",side_effect=TimeoutError("timeout")),patch.object(core.nav_debt,"check",side_effect=ValueError("PDF error")),patch.object(core,"ted_check",side_effect=ValueError("bad query")),patch.object(core,"gleif_check",side_effect=TimeoutError("timeout")):
+        with patch.object(core,"nav_check",side_effect=TimeoutError("timeout")),patch.object(core.nav_debt,"check",side_effect=ValueError("PDF error")),patch.object(core,"ted_check",side_effect=ValueError("bad query")),patch.object(core,"gleif_check",side_effect=TimeoutError("timeout")),patch.object(core.vies,"check",side_effect=TimeoutError("timeout")):
             d=core.check_company("Minta Kft.","10537914")
-            self.assertEqual(len(d["checks"]),4);self.assertTrue(all(x["status"]=="nem_ertekelheto" for x in d["checks"].values()))
+            self.assertEqual(len(d["checks"]),5);self.assertTrue(all(x["status"]=="nem_ertekelheto" for x in d["checks"].values()))
     def test_external_url_denied(self):
         with self.assertRaises(ValueError):core.json_request("http://localhost:80/")
         with self.assertRaises(ValueError):nav.download("https://example.com")

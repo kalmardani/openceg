@@ -3,12 +3,12 @@ from __future__ import annotations
 import concurrent.futures, datetime as dt, hashlib, json, re, unicodedata
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
-from . import nav, ted, nav_debt
+from . import nav, ted, nav_debt, vies
 
 GLEIF = "https://api.gleif.org/api/v1/lei-records"
 MAX_JSON = 8 * 1024 * 1024
 MANUAL = [
- ("registry", "Cégjegyzék, cégállapot és tulajdonosok", "https://www.e-cegjegyzek.hu/"),
+ ("registry", "Cégjegyzék, cégállapot és tulajdonosok", "https://cegportal.im.gov.hu/frontend/ceginformacio/ceg"),
  ("accounts", "Éves beszámolók és mérleg", "https://e-beszamolo.im.gov.hu/oldal/kezdolap/"),
  ("vat", "Belföldi áfaalanyiság", "https://nav.gov.hu/adatbazisok/adatbleker/afaalanyok/afaalanyok_egyszeru"),
  ("enforcement", "NAV végrehajtás", "https://nav.gov.hu/adatbazisok/adoslista/vegrehajtas_alattiak"),
@@ -16,7 +16,6 @@ MANUAL = [
  ("ekr", "Hazai közbeszerzések (EKR)", "https://ekr.gov.hu/portal/kozbeszerzes/hirdetmenyek"),
  ("contracts", "Publikus szerződéstár", "https://ekr.gov.hu/ekr-szerzodestar/hu/"),
  ("cegkozlony", "Cégközlöny", "https://www.e-cegkozlony.gov.hu/"),
- ("vies", "Közösségi adószám (VIES)", "https://ec.europa.eu/taxation_customs/vies/"),
  ("sanctions", "Szankciósan törölt adószámok", "https://nav.gov.hu/adatbazisok/felfuggeszt/felfuggeszttorolt/felfuggeszttorolt_egyszeru"),
  ("employment", "Be nem jelentett alkalmazottak", "https://nav.gov.hu/adatbazisok/benemjelentett"),
  ("kif", "Közpénzügyi közzétételek", "https://kif.gov.hu/adatszolgaltatasok/adat"),
@@ -113,13 +112,13 @@ def check_company(name,tax,reg="",since=None):
     if reg and not re.fullmatch(r"\d{2}-\d{2}-\d{6,7}",reg): raise ValueError("Hibás cégjegyzékszám.")
     since=since or f"{dt.date.today().year-3}-01-01"
     dt.date.fromisoformat(since)
-    jobs={"nav":(nav_check,(tax,),nav.PAGE),"nav_debt":(nav_debt.check,(tax,),nav_debt.PAGE),"ted":(ted_check,(name,tax,since),ted.DOCS),
+    jobs={"vies":(vies.check,(tax,),vies.WSDL),"nav":(nav_check,(tax,),nav.PAGE),"nav_debt":(nav_debt.check,(tax,),nav_debt.PAGE),"ted":(ted_check,(name,tax,since),ted.DOCS),
           "gleif":(gleif_check,(name,reg),"https://www.gleif.org/en/lei-data/gleif-api")}
     def run(spec):
         fn, args, source=spec
         try: return fn(*args)
         except Exception as e: return {"status":"nem_ertekelheto","source_url":source,"checked_at":now(),"reason":str(e)[:300]}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
         checks=dict(zip(jobs,pool.map(run,jobs.values())))
     return {"schema_version":1,"company":{"name":name,"tax_id":tax,"registration_number":reg,"identity_status":"user_supplied"},
             "checked_at":now(),"checks":checks,

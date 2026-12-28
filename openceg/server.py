@@ -1,9 +1,10 @@
 """Local web interface. No external scripts, analytics, write-to-disk or account requirements."""
-import argparse, json, threading
+import argparse, base64, json, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
-from .core import check_company, gleif_search
+from .core import check_company, gleif_search, validate_tax
+from .documents import import_pdf, MAX_PDF
 
 STATIC=Path(__file__).parent/"static"
 SLOTS=threading.BoundedSemaphore(2)
@@ -27,7 +28,7 @@ class Handler(BaseHTTPRequestHandler):
         if p.path in ("/","/app.js","/style.css"):
             files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/style.css":("style.css","text/css")}
             f,ctype=files[p.path]; return self.respond(200,(STATIC/f).read_bytes(),ctype+"; charset=utf-8")
-        if p.path=="/health": return self.respond(200,{"ok":True,"version":"0.1.0"})
+        if p.path=="/health": return self.respond(200,{"ok":True,"version":"0.2.0"})
         if p.path=="/api/search":
             q=parse_qs(p.query)
             if not SLOTS.acquire(False):return self.respond(429,{"error":"Folyamatban lévő keresés."})
@@ -41,15 +42,24 @@ class Handler(BaseHTTPRequestHandler):
         origin=self.headers.get("Origin")
         if origin and origin not in {f"http://localhost:{self.server.server_port}",f"http://127.0.0.1:{self.server.server_port}"}:
             return self.respond(403,{"error":"Eltérő webes eredet."})
-        if self.path!="/api/check":return self.respond(404,{"error":"Nem található."})
+        if self.path not in {"/api/check","/api/import"}:return self.respond(404,{"error":"Nem található."})
         if self.headers.get("Content-Type","").split(";")[0]!="application/json":return self.respond(415,{"error":"JSON szükséges."})
         if not SLOTS.acquire(False):return self.respond(429,{"error":"Várd meg a folyamatban lévő lekérdezést."})
         try:
             length=int(self.headers.get("Content-Length",0))
-            if not 1<=length<=8192:raise ValueError("Érvénytelen kérésméret.")
+            if not 1<=length<=(MAX_PDF*4//3+8192 if self.path=="/api/import" else 8192):raise ValueError("Érvénytelen kérésméret.")
             d=json.loads(self.rfile.read(length))
             if not isinstance(d,dict):raise ValueError("JSON objektum szükséges.")
-            self.respond(200,check_company(d.get("name",""),d.get("tax_id",""),d.get("registration_number",""),d.get("since")))
+            if self.path=="/api/import":
+                tax=d.get("tax_id","");reg=d.get("registration_number","")
+                if not isinstance(tax,str) or not isinstance(reg,str):raise ValueError("Érvénytelen azonosító.")
+                if tax:validate_tax(tax)
+                raw=base64.b64decode(d.get("pdf",""),validate=True)
+                result=import_pdf(raw,d.get("kind",""),tax,reg)
+                validate_tax(result["company"]["tax_id"])
+                self.respond(200,result)
+            else:
+                self.respond(200,check_company(d.get("name",""),d.get("tax_id",""),d.get("registration_number",""),d.get("since")))
         except (ValueError,TypeError) as e:self.respond(400,{"error":str(e)})
         except Exception:self.respond(500,{"error":"Nem sikerült összeállítani a jelentést."})
         finally:SLOTS.release()
