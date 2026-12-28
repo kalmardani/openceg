@@ -141,3 +141,11 @@ Az open-source licenc a **szoftverre** vonatkozik, nem ad újrafelhasználási v
 ```
 
 API: GET /health, GET /api/search?name=..., POST /api/check (JSON: name, tax_id, registration_number, since), POST /api/import (JSON: kind: registry vagy accounts, pdf: Base64, tax_id, registration_number), GET /api/portfolio, GET /api/snapshot?id=..., POST /api/save (report objektum), POST /api/compare (first és second jelentésazonosítók), GET /api/cordis-status, POST /api/cordis-refresh. A kiszolgáló csak loopback címen indul; nem production webszerver. A projekt MIT licencű. A projekt célja tartósan helyi, saját célú használat; nem tervezünk központi nyilvános webszolgáltatást.
+
+### Saját, importálható nyílt cégjegyzéki index
+
+A fejlesztői importformátum NDJSON (UTF-8), első sora az adatforrás metaadata, a további sorok egy-egy jogi személy cégrekordjai. A böngészőből helyi fájlként importálható, illetve fejlesztőknek a `python -m openceg.registry_index import adat.jsonl` parancs is használható. A következő teljes, újabb állomány atomikusan lecseréli a korábbit; hibás vagy hiányos állomány esetén a régi adatok maradnak meg. A metaadatok felhasználói állítások, az app nem hitelesíti a kiadó azonosságát.
+
+Első sor kötelező mezői: `format` (openceg-registry/1), `source_url`, `source_name`, `license` (CC0-1.0 vagy CC-BY-4.0), `coverage` (full vagy partial), `as_of` (ISO dátum), `count` (rekordok száma). A további sorok kötelező mezői: `registration_number` és `name`; opcionális: `tax_id`, `status`, `legal_form`, `registered_office`, `registration_date`, `nace`, `status_date`. A rekordok mezőértékei szövegek. Egy rekord egy cégjegyzékszám. Ismeretlen mezők elutasításra kerülnek.
+
+**Ez az importáló nem jelenti azt, hogy már elérhető lenne a teljes magyar cégjegyzék.** A magyar HVD-forrás hivatalos, díjmentes API-ja és letölthető állománya egyelőre nincs igazolva. A rendelet hivatalos szövege: [EU 2023/138, 5.1–5.2. mellékleti pont](https://eur-lex.europa.eu/legal-content/HU/TXT/?uri=CELEX:32023R0138). A tényleges hivatalos adatséma megismerésekor külön konvertert kell készíteni. Az import tesztelése szintetikus adatokkal történt; ilyen adatokat nem telepítünk a felhasználók gépére.

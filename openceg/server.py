@@ -1,11 +1,11 @@
 """Local web interface. No external scripts, analytics, write-to-disk or account requirements."""
-import argparse, base64, json, threading, datetime as dt
+import argparse, base64, json, threading, datetime as dt, tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from .core import check_company, gleif_search, validate_tax
 from .documents import import_pdf, MAX_PDF
-from . import portfolio, cordis
+from . import portfolio, cordis, registry_index
 
 VERSION="0.4.0"
 STATIC=Path(__file__).parent/"static"
@@ -41,6 +41,9 @@ class Handler(BaseHTTPRequestHandler):
             files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/style.css":("style.css","text/css")}
             f,ctype=files[p.path]; return self.respond(200,(STATIC/f).read_bytes(),ctype+"; charset=utf-8")
         if p.path=="/health": return self.respond(200,{"ok":True,"version":VERSION})
+        if p.path=="/api/registry":
+            try:return self.respond(200,registry_index.search(parse_qs(p.query).get("q",[""])[0]))
+            except Exception:return self.respond(500,{"error":"A helyi cégindex nem olvasható."})
         if p.path=="/api/portfolio":
             try:return self.respond(200,{"snapshots":portfolio.list_snapshots()})
             except Exception:return self.respond(500,{"error":"A helyi mentések nem olvashatók."})
@@ -63,6 +66,23 @@ class Handler(BaseHTTPRequestHandler):
         origin=self.headers.get("Origin")
         if origin and origin not in {f"http://localhost:{self.server.server_port}",f"http://127.0.0.1:{self.server.server_port}"}:
             return self.respond(403,{"error":"Eltérő webes eredet."})
+        if self.path=="/api/registry-import":
+            if not origin or self.headers.get("Content-Type","").split(";")[0]!="application/x-ndjson":return self.respond(403,{"error":"Helyi NDJSON import szükséges."})
+            if not SLOTS.acquire(False):return self.respond(429,{"error":"Folyamatban lévő lekérdezés."})
+            try:
+                length=int(self.headers.get("Content-Length",0))
+                if not 1<=length<=2*1024**3:raise ValueError("Érvénytelen állományméret (maximum 2 GiB).")
+                with tempfile.TemporaryFile() as fp:
+                    remaining=length
+                    while remaining:
+                        part=self.rfile.read(min(1024*1024,remaining))
+                        if not part:raise ValueError("Megszakadt a feltöltés.")
+                        fp.write(part);remaining-=len(part)
+                    fp.seek(0);result=registry_index.import_snapshot(fp)
+                return self.respond(200,result)
+            except (TypeError,ValueError) as e:return self.respond(400,{"error":str(e)})
+            except Exception:return self.respond(500,{"error":"A cégindex importja sikertelen. A korábbi adatok megmaradtak."})
+            finally:SLOTS.release()
         if self.path not in {"/api/check","/api/import","/api/save","/api/compare","/api/cordis-refresh","/api/stop"}:return self.respond(404,{"error":"Nem található."})
         if self.headers.get("Content-Type","").split(";")[0]!="application/json":return self.respond(415,{"error":"JSON szükséges."})
         if not SLOTS.acquire(False):return self.respond(429,{"error":"Várd meg a folyamatban lévő lekérdezést."})

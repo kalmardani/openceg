@@ -276,3 +276,24 @@ $("newcompany").onclick=()=>{
  for(const field of ["name","tax","reg"])$(field).value="";
  $("candidates").replaceChildren();registryLink();note("Új átvilágítás indítható.");$("name").focus()
 };
+
+async function localRegistry(){
+ const q=$("registryquery").value.trim();
+ try{
+  const d=await request("/api/registry?q="+encodeURIComponent(q));
+  const m=d.metadata;const box=$("registryresults");box.replaceChildren();
+  $("registrystatus").textContent=m?m.source_name+" · "+m.count+" rekord · "+m.as_of+" · "+m.license+" · "+(m.coverage==="full"?"teljesnek jelölt":"részleges")+" (importált, nem függetlenül hitelesített)":"Nincs importált cégindex.";
+  if(m)link(box,"Adatállomány forrása ↗",m.source_url);
+  for(const c of d.entries){const row=add(box,"div",undefined,"candidate");const l=add(row,"div");add(l,"strong",c.name);add(l,"p",[c.registration_number,c.tax_id,c.status,c.registered_office].filter(Boolean).join(" · "),"small");const b=add(row,"button","Kiválasztás","secondary");b.onclick=()=>{$("name").value=c.name;$("reg").value=c.registration_number;$("tax").value=c.tax_id||"";note("Helyi adatállományból betöltve. Ellenőrizd az azonosítót.");$("tax").focus()}}
+  if(q.length>=2&&m&&!d.entries.length)add(box,"p","Nincs találat ebben az importált állományban.","small");
+ }catch(e){$("registrystatus").textContent=e.message}
+}
+let registryDelay;
+$("registryquery").oninput=()=>{clearTimeout(registryDelay);registryDelay=setTimeout(localRegistry,250)};
+$("registryimport").onclick=async()=>{
+ const f=$("registryfile").files[0];if(!f){$("registrystatus").textContent="Válassz NDJSON állományt.";return}
+ if(!confirm("Az állomány jogszerűen újrafelhasználható, és a metaadatai valósak? A sikeres teljes import lecseréli az előző indexet."))return;
+ $("registryimport").disabled=true;$("registrystatus").textContent="Adatállomány validálása és indexelése…";
+ try{await request("/api/registry-import",{method:"POST",headers:{"Content-Type":"application/x-ndjson"},body:f});await localRegistry()}catch(e){$("registrystatus").textContent=e.message}finally{$("registryimport").disabled=false}
+};
+localRegistry();
