@@ -7,7 +7,7 @@ from .core import check_company, gleif_search, validate_tax
 from .documents import import_pdf, MAX_PDF
 from . import portfolio, cordis, registry_index
 
-VERSION="0.4.0"
+VERSION="0.5.0"
 STATIC=Path(__file__).parent/"static"
 REFRESH_LOCK=threading.Lock()
 REFRESH_STATE={"status":"idle"}
