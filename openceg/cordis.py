@@ -5,7 +5,8 @@ from __future__ import annotations
 import argparse,csv,datetime as dt,hashlib,io,json,os,re,sqlite3,tempfile,unicodedata,zipfile
 from pathlib import Path
 from urllib.parse import urlparse
-from urllib.request import Request,urlopen
+from urllib.request import Request
+from .network import urlopen
 CATALOG="https://data.europa.eu/api/hub/search/datasets/"
 DATA={
  "horizon":("https://cordis.europa.eu/data/cordis-HORIZONprojects-csv.zip","cordis-eu-research-projects-under-horizon-europe-2021-2027"),
@@ -85,7 +86,7 @@ def refresh(local_files=None):
         if os.path.exists(tmp):os.unlink(tmp)
 def check(name,tax):
     path=cache_path()
-    if not path.is_file():return {"status":"nem_konfiguralt","scope":SCOPE,"source_url":DOCS,"reason":"A helyi CORDIS index még nincs letöltve. Indítsd a python -m openceg.cordis refresh parancsot."}
+    if not path.is_file():return {"status":"nem_konfiguralt","scope":SCOPE,"source_url":DOCS,"reason":"A helyi CORDIS index még nincs letöltve. Használd a felületen az EU-adatok frissítése gombot."}
     db=sqlite3.connect(str(path.resolve().as_uri())+"?mode=ro",uri=True)
     try:
         meta=[json.loads(r[0]) for r in db.execute("SELECT info FROM meta")]
@@ -100,7 +101,7 @@ def check(name,tax):
             matches.append(r)
         matches.sort(key=lambda x:(x["match_type"]!="VAT-egyezés",x["program"],x["project_id"]))
         stale=any(not re.fullmatch(r"20\d{2}-\d{2}-\d{2}",str(m.get("as_of"))) or (dt.date.today()-dt.date.fromisoformat(m["as_of"])).days>90 for m in meta)
-        return {"status":"reszleges" if stale else "talalat_jelolt" if matches else "nincs_talalat","reason":"Az egyik helyi adatállomány 90 napnál régebbi; frissítsd a helyi indexet." if stale else None,"matches":matches[:50],"total_matches":len(matches),"truncated":len(matches)>50,"datasets":meta,"source_url":DOCS,"checked_at":dt.datetime.now(dt.timezone.utc).isoformat(),"scope":SCOPE+" Forrás: CORDIS, © Európai Unió, újrahasznosítva a 2011/833/EU bizottsági határozat szerint."}
+        return {"status":"reszleges" if stale else "talalat_jelolt" if matches else "nincs_talalat","reason":"Az egyik helyi adatállomány 90 napnál régebbi; frissítsd a helyi indexet a felületen." if stale else None,"matches":matches[:50],"total_matches":len(matches),"truncated":len(matches)>50,"datasets":meta,"source_url":DOCS,"checked_at":dt.datetime.now(dt.timezone.utc).isoformat(),"scope":SCOPE+" Forrás: CORDIS, © Európai Unió, újrahasznosítva a 2011/833/EU bizottsági határozat szerint."}
     finally:db.close()
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("command",choices=["refresh"]);p.add_argument("--horizon-file");p.add_argument("--h2020-file");a=p.parse_args()

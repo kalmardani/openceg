@@ -2,7 +2,8 @@
 """Public TED search API (EU Publications Office). Candidate notices, not contracts.
 No login or API key. Use legal entity identifiers, never private data."""
 import argparse, datetime as dt, json, re, sys
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from .network import urlopen
 
 API="https://api.ted.europa.eu/v3/notices/search"
 DOCS="https://docs.ted.europa.eu/api/latest/search.html"

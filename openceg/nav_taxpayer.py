@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse, datetime as dt, getpass, hashlib, json, os, re, secrets
 import urllib.error, urllib.request
 import xml.etree.ElementTree as ET
+from .network import https_handler
 
 API="https://api.onlineszamla.nav.gov.hu/invoiceService/v3/queryTaxpayer"
 DOCS="https://github.com/nav-gov-hu/Online-Invoice"
@@ -111,7 +112,7 @@ def check(tax):
     if c is None:return {"status":"nem_konfiguralt","source_url":DOCS,"scope":SCOPE,"reason":"Opcionális NAV technikai fiók nincs beállítva."}
     req=urllib.request.Request(API,data=create_xml(tax,c),headers={"Content-Type":"application/xml; charset=UTF-8","Accept":"application/xml","User-Agent":"OpenCeg/0.3"})
     try:
-        with urllib.request.build_opener(NoRedirect).open(req,timeout=20) as response:
+        with urllib.request.build_opener(NoRedirect,https_handler()).open(req,timeout=20) as response:
             return parse(response.read(2*1024*1024+1),tax)
     except Exception:
         # Never reflect upstream bodies, logs or credential contents.

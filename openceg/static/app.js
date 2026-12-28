@@ -170,3 +170,109 @@ $("importform").addEventListener("submit",async e=>{
  showImports();applyDocuments();$("pdf").value="";importStatus(report?"A PDF feldolgozva. Az importált mezők és forrásbizonyítékok a jelentésben szerepelnek.":"A PDF feldolgozva. A cégazonosítók kitöltve; indíthatod az átvilágítást.");
  }catch(e){importStatus(e.message,true)}finally{$("importbtn").disabled=false}
 });
+
+// Local portfolio: snapshots never leave the computer.
+let savedSnapshots=[];
+let chosenSnapshots=new Set();
+function portfolioNote(text,error=false){const n=el("p",text,error?"error":"small");$("portfolioitems").prepend(n)}
+async function loadPortfolio(){
+ try{const d=await request("/api/portfolio");savedSnapshots=d.snapshots||[];renderPortfolio()}
+ catch(e){$("portfolioitems").replaceChildren(el("p",e.message,"error"))}
+}
+function renderPortfolio(){
+ const p=$("portfolioitems");p.replaceChildren();const query=$("portfolioquery").value.toLocaleLowerCase("hu-HU").trim();
+ const visible=savedSnapshots.filter(x=>!query||(x.name+" "+x.tax_root).toLocaleLowerCase("hu-HU").includes(query));
+ if(!visible.length){add(p,"p",savedSnapshots.length?"Nincs egyező mentett jelentés.":"Még nincs mentett cégjelentés.","small");return}
+ const grouped=new Map();
+ for(const s of visible){if(!grouped.has(s.tax_root))grouped.set(s.tax_root,[]);grouped.get(s.tax_root).push(s)}
+ const list=add(p,"div",undefined,"portfolio-list");
+ for(const [root,records] of grouped){
+  const row=add(list,"div",undefined,"portfolio-row"),l=add(row,"div");
+  add(l,"strong",records[0].name);add(l,"p",root+" · "+records.length+" mentett állapot · legutóbb "+new Date(records[0].saved_at).toLocaleString("hu-HU"),"small");
+  const buttons=add(row,"div");const load=add(buttons,"button","Megnyitás","secondary");load.onclick=()=>openSnapshot(records[0].id);
+  const details=add(l,"details");add(details,"summary","Mentési előzmények");
+  for(const r of records){const item=add(details,"div",undefined,"portfolio-select");const check=add(item,"input");check.type="checkbox";check.checked=chosenSnapshots.has(r.id);check.setAttribute("aria-label","Összehasonlítás: "+new Date(r.saved_at).toLocaleString("hu-HU"));check.onchange=()=>{if(check.checked){if(chosenSnapshots.size===2){check.checked=false;portfolioNote("Egyszerre pontosan két jelentés hasonlítható össze.",true);return}chosenSnapshots.add(r.id)}else chosenSnapshots.delete(r.id);renderCompareButton()};add(item,"span",new Date(r.checked_at).toLocaleString("hu-HU"),"small");const b=add(item,"button","Megnyitás","textbtn");b.onclick=()=>openSnapshot(r.id)}
+ }
+ renderCompareButton()
+}
+function renderCompareButton(){
+ const old=$("portfoliocompare");old.replaceChildren();if(!chosenSnapshots.size)return;
+ const b=add(old,"button","Kiválasztott két állapot összevetése","secondary");b.disabled=chosenSnapshots.size!==2;b.onclick=compareSelected;
+ const reset=add(old,"button","Kijelölés törlése","textbtn");reset.onclick=()=>{chosenSnapshots.clear();renderPortfolio()}
+}
+const changeLabels={status:"Forrás állapota",as_of:"Adatállapot",total_notices:"Hirdetményjelöltek",total_matches:"Projektjelöltek",valid_eu_vat:"Közösségi adószám",valid_domestic_tax:"Belföldi adószám",official_name:"Hivatalos név",net_revenue_huf:"Nettó árbevétel",profit_huf:"Adózott eredmény",equity_huf:"Saját tőke",assets_huf:"Eszközök",liabilities_huf:"Kötelezettségek"};
+const displayValue=v=>v===null||v===undefined?"nincs adat":typeof v==="boolean"?(v?"igen":"nem"):labels[v]||String(v);
+async function compareSelected(){
+ const selected=savedSnapshots.filter(x=>chosenSnapshots.has(x.id)).sort((a,b)=>a.saved_at.localeCompare(b.saved_at));
+ if(selected.length!==2)return;
+ try{
+  const d=await request("/api/compare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({first:selected[0].id,second:selected[1].id})});
+  const p=$("portfoliocompare");renderCompareButton();const box=add(p,"div",undefined,"portfolio-diff");
+  if(d.comparison_type==="companies"){
+   add(box,"h3",d.first.name+" / "+d.second.name);
+   if(!d.common_years.length)add(box,"p","Nincs közös beszámolói év a két mentett jelentésben.");
+   const table=add(add(box,"div",undefined,"tablewrap"),"table"),head=add(add(table,"thead"),"tr");
+   ["Év / mutató",d.first.name,d.second.name].forEach(x=>add(head,"th",x));
+   const body=add(table,"tbody");
+   for(const f of d.financials){const r=add(body,"tr");add(r,"td",f.year+" · "+(changeLabels[f.field]||f.field));const a=add(r,"td",f.first==null?"—":huf(f.first));const b=add(r,"td",f.second==null?"—":huf(f.second));if(f.first_source)link(a,"Forrás",f.first_source);if(f.second_source)link(b,"Forrás",f.second_source)}
+   add(box,"p",d.scope,"small");return;
+  }
+  add(box,"h3",d.company+" · Változások");
+  add(box,"p",new Date(d.before).toLocaleString("hu-HU")+" → "+new Date(d.after).toLocaleString("hu-HU"),"small");
+  const l=add(box,"ul");for(const src of d.sources)for(const [k,v] of Object.entries(src.changes))add(l,"li",(names[src.source]||src.source)+" · "+(changeLabels[k]||k)+": "+displayValue(v.before)+" → "+displayValue(v.after));
+  for(const f of d.financials)add(l,"li",f.year+" · "+(changeLabels[f.field]||f.field)+": "+(f.before==null?"nincs adat":huf(f.before))+" → "+(f.after==null?"nincs adat":huf(f.after)));
+  if(!d.sources.length&&!d.financials.length)add(box,"p","A vizsgált mezőkben nincs eltérés.");
+  add(box,"p",d.scope,"small")
+ }catch(e){const p=$("portfoliocompare");renderCompareButton();add(p,"p",e.message,"error")}
+}
+async function openSnapshot(id){
+ if(report&&!confirm("Megnyitod a mentett állapotot? A jelenlegi nem mentett változtatások elveszhetnek."))return;
+ try{
+  const s=await request("/api/snapshot?id="+encodeURIComponent(id)),d=s.report;
+  documentImports=d.official_document_imports||[];
+  $("name").value=d.company.name;$("tax").value=d.company.tax_id;$("reg").value=d.company.registration_number||"";registryLink();
+  render(d);showImports();applyDocuments();
+  $("fin").tBodies[0].replaceChildren();
+  for(const f of d.financials||[]){addFinance();const row=$("fin").tBodies[0].lastElementChild;[...row.querySelectorAll("input")].forEach((x,i)=>x.value=[f.year,f.net_revenue_huf,f.profit_huf,f.equity_huf,f.source_url][i]??"");if(f.sha256)row.dataset.importHash=f.sha256}
+  if(!$("fin").tBodies[0].rows.length)addFinance();
+  $("rel").tBodies[0].replaceChildren();for(const r of d.corporate_relationships||[]){addRelation();const row=$("rel").tBodies[0].lastElementChild;const inputs=row.querySelectorAll("input");inputs[0].value=r.name;inputs[1].value=r.source_url;row.querySelector("select").value=r.kind}
+  for(const c of d.manual_checks||[]){const row=[...$("manual").children].find(x=>x.dataset.id===c.id);if(row){row.querySelector("select").value=c.status;row.querySelector("input").value=c.evidence||""}}
+  $("meta").textContent+=" · Mentett állapot ("+new Date(s.saved_at).toLocaleString("hu-HU")+") — nem friss lekérdezés";
+  drawNetwork();calculate();note("Mentett állapot megnyitva. Az Átvilágítás indítása gomb új, élő lekérdezést végez.")
+ }catch(e){portfolioNote(e.message,true)}
+}
+$("save").onclick=async()=>{
+ if(!report||report.demo){note("Fiktív minta nem menthető.",true);return}
+ $("save").disabled=true;try{
+  const d=await request("/api/save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({report:completeReport()})});
+  note("Jelentés helyben elmentve: "+new Date(d.saved_at).toLocaleString("hu-HU"));await loadPortfolio();alert("Az átvilágítás elmentve a saját gépedre.")
+ }catch(e){alert(e.message)}finally{$("save").disabled=false}
+};
+$("portfolioquery").addEventListener("input",renderPortfolio);
+loadPortfolio();
+$("cordisrefresh").onclick=async()=>{
+ if(!confirm("Letöltöd vagy frissíted a két hivatalos CORDIS adatállományt? Körülbelül 100 MB internetforgalom, az index a saját gépeden marad."))return;
+ try{await request("/api/cordis-refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});pollCordis()}catch(e){$("cordisstatus").textContent=e.message}
+};
+let cordisTimer=null;
+async function pollCordis(){
+ if(cordisTimer)clearTimeout(cordisTimer);
+ try{
+  const d=await request("/api/cordis-status");
+  $("cordisrefresh").disabled=d.status==="running";
+  $("cordisstatus").textContent=d.message||(d.available?"A helyi CORDIS-index rendelkezésre áll.":"Még nincs helyi CORDIS-index; a többi lekérdezés használható.");
+  if(d.status==="running")cordisTimer=setTimeout(pollCordis,2500);
+ }catch(e){$("cordisstatus").textContent="Az index állapota nem ellenőrizhető."}
+}
+pollCordis();
+$("stopapp").onclick=async()=>{
+ if(!confirm("Bezárod az OpenCéget? A nem mentett jelentés elveszhet."))return;
+ try{await request("/api/stop",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});document.body.replaceChildren(el("p","Az OpenCég bezárult. Ezt a böngészőlapot bezárhatod."))}
+ catch(e){alert(e.message)}
+};
+$("newcompany").onclick=()=>{
+ if((report||documentImports.length)&&!confirm("Új céget kezdesz? A nem mentett adatok elveszhetnek; a korábbi mentések megmaradnak."))return;
+ report=null;initialCompany=null;documentImports=[];showImports();$("report").hidden=true;
+ for(const field of ["name","tax","reg"])$(field).value="";
+ $("candidates").replaceChildren();registryLink();note("Új átvilágítás indítható.");$("name").focus()
+};

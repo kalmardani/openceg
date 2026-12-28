@@ -1,12 +1,24 @@
 """Local web interface. No external scripts, analytics, write-to-disk or account requirements."""
-import argparse, base64, json, threading
+import argparse, base64, json, threading, datetime as dt
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from .core import check_company, gleif_search, validate_tax
 from .documents import import_pdf, MAX_PDF
+from . import portfolio, cordis
 
+VERSION="0.4.0"
 STATIC=Path(__file__).parent/"static"
+REFRESH_LOCK=threading.Lock()
+REFRESH_STATE={"status":"idle"}
+def refresh_worker():
+    try:
+        cordis.refresh()
+        REFRESH_STATE.update(status="complete",finished_at=dt.datetime.now(dt.timezone.utc).isoformat(),message="A CORDIS helyi index frissült.")
+    except Exception:
+        REFRESH_STATE.update(status="failed",finished_at=dt.datetime.now(dt.timezone.utc).isoformat(),message="Az EU adatforrás most nem frissíthető. A korábbi helyi index megmarad.")
+    finally:REFRESH_LOCK.release()
+
 SLOTS=threading.BoundedSemaphore(2)
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,fmt,*args): pass
@@ -28,7 +40,16 @@ class Handler(BaseHTTPRequestHandler):
         if p.path in ("/","/app.js","/style.css"):
             files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/style.css":("style.css","text/css")}
             f,ctype=files[p.path]; return self.respond(200,(STATIC/f).read_bytes(),ctype+"; charset=utf-8")
-        if p.path=="/health": return self.respond(200,{"ok":True,"version":"0.3.0"})
+        if p.path=="/health": return self.respond(200,{"ok":True,"version":VERSION})
+        if p.path=="/api/portfolio":
+            try:return self.respond(200,{"snapshots":portfolio.list_snapshots()})
+            except Exception:return self.respond(500,{"error":"A helyi mentések nem olvashatók."})
+        if p.path=="/api/snapshot":
+            try:return self.respond(200,portfolio.load(parse_qs(p.query).get("id",[""])[0]))
+            except ValueError as e:return self.respond(400,{"error":str(e)})
+            except Exception:return self.respond(500,{"error":"A helyi jelentés nem olvasható."})
+        if p.path=="/api/cordis-status":
+            return self.respond(200,{**REFRESH_STATE,"available":cordis.cache_path().is_file()})
         if p.path=="/api/search":
             q=parse_qs(p.query)
             if not SLOTS.acquire(False):return self.respond(429,{"error":"Folyamatban lévő keresés."})
@@ -42,14 +63,27 @@ class Handler(BaseHTTPRequestHandler):
         origin=self.headers.get("Origin")
         if origin and origin not in {f"http://localhost:{self.server.server_port}",f"http://127.0.0.1:{self.server.server_port}"}:
             return self.respond(403,{"error":"Eltérő webes eredet."})
-        if self.path not in {"/api/check","/api/import"}:return self.respond(404,{"error":"Nem található."})
+        if self.path not in {"/api/check","/api/import","/api/save","/api/compare","/api/cordis-refresh","/api/stop"}:return self.respond(404,{"error":"Nem található."})
         if self.headers.get("Content-Type","").split(";")[0]!="application/json":return self.respond(415,{"error":"JSON szükséges."})
         if not SLOTS.acquire(False):return self.respond(429,{"error":"Várd meg a folyamatban lévő lekérdezést."})
         try:
             length=int(self.headers.get("Content-Length",0))
-            if not 1<=length<=(MAX_PDF*4//3+8192 if self.path=="/api/import" else 8192):raise ValueError("Érvénytelen kérésméret.")
+            limit=MAX_PDF*4//3+8192 if self.path=="/api/import" else portfolio.MAX_REPORT+8192 if self.path=="/api/save" else 8192
+            if not 1<=length<=limit:raise ValueError("Érvénytelen kérésméret.")
             d=json.loads(self.rfile.read(length))
             if not isinstance(d,dict):raise ValueError("JSON objektum szükséges.")
+            if self.path=="/api/stop":
+                if not origin:return self.respond(403,{"error":"Csak a helyi webfelületről lehetséges."})
+                if REFRESH_LOCK.locked():return self.respond(409,{"error":"Várd meg a folyamatban lévő adatfrissítést."})
+                self.respond(200,{"ok":True});threading.Thread(target=self.server.shutdown,daemon=True).start()
+                return
+            if self.path=="/api/save":return self.respond(200,portfolio.save(d.get("report")))
+            if self.path=="/api/compare":return self.respond(200,portfolio.compare_snapshots(portfolio.load(d.get("first","")),portfolio.load(d.get("second",""))))
+            if self.path=="/api/cordis-refresh":
+                if not REFRESH_LOCK.acquire(False):return self.respond(409,{"error":"Adatfrissítés már fut."})
+                REFRESH_STATE.clear();REFRESH_STATE.update(status="running",started_at=dt.datetime.now(dt.timezone.utc).isoformat(),message="A hivatalos CORDIS-állományok letöltése és feldolgozása folyamatban.")
+                threading.Thread(target=refresh_worker,daemon=True).start()
+                return self.respond(202,dict(REFRESH_STATE))
             if self.path=="/api/import":
                 tax=d.get("tax_id","");reg=d.get("registration_number","")
                 if not isinstance(tax,str) or not isinstance(reg,str):raise ValueError("Érvénytelen azonosító.")

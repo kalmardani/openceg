@@ -6,7 +6,8 @@ import argparse, calendar, datetime as dt, hashlib, io, json, re, sys
 from pathlib import Path
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from .network import urlopen
 
 sys.path.insert(0, str(Path(__file__).parent / "vendor"))
 import xlrd

@@ -2,7 +2,8 @@
 from __future__ import annotations
 import concurrent.futures, datetime as dt, hashlib, json, re, unicodedata
 from urllib.parse import urlencode, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from .network import urlopen
 from . import nav, ted, nav_debt, vies, nav_taxpayer, nav_employment, cordis
 
 GLEIF = "https://api.gleif.org/api/v1/lei-records"

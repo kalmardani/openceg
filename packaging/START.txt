@@ -1,0 +1,25 @@
+OPENCEG 0.4 – HELYI CEGATVILAGITAS
+
+1. Csomagold ki a letoltott archivumot.
+2. Inditsd el az OpenCeg.exe (Windows), OpenCeg.app (macOS) vagy OpenCeg
+   (Linux) alkalmazast. A felulet az alapertelmezett bongeszodben nyilik meg,
+   de kizárólag a sajat gepeden fut (127.0.0.1).
+3. Add meg a ceget es az adoszamot, inditsd az atvilagitast.
+4. Az EU projektadatok frissitese egyszeri kb. 100 MB letoltes. A tobbi
+   nyilvanos adatforras azonnal hasznalhato internetkapcsolattal.
+5. A Mentes a gepre gomb a jelenteseket a sajat gepedre menti. A Bezaras
+   gombbal allitsd le a helyi alkalmazast.
+
+Nem kell OpenCeg-elofizetes, AI API-kulcs vagy Python-telepites.
+A hivatalos cégkivonat es beszamolo egyedi letoltesehez az allami
+portalokon emberi ellenorzes szukseges lehet. Az opcionalis NAV
+Online Szamla API sajat technikai felhasznalot igenyel.
+A forrasadatok frissitesi ideje kulonbozo; a jelentés feltunteti
+a datumot es a hianyzo/korlatozott forrasokat.
+A kiadas nincs Apple Developer ID-val notarizalva vagy Windows
+kereskedelmi tanusitvannyal alairva. Ha az operacios rendszer nem
+engedi a futtatast, hasznald a dokumentalt forraskodos kiadast vagy
+varj az alairt kiadasra; ne kapcsold ki a vedelmi funkciokat.
+
+Forraskod, licenc es dokumentacio:
+https://github.com/kalmardani/openceg

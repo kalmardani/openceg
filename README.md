@@ -1,12 +1,31 @@
 # OpenCég
 
-**Nyílt forráskódú, magyar vállalati átvilágítás.** V0.3 – működő helyi kiadás, nem az OPTEN teljes adatbázisának másolata.
+**Nyílt forráskódú, magyar vállalati átvilágítás.** V0.4 – hordozható helyi kiadás, nem az OPTEN teljes adatbázisának másolata.
 
-A cél, hogy a vállalkozások, újságírók, kutatók és beszerzők előfizetés nélkül, azonosítható forrásokból végezhessenek vállalati átvilágítást. A program nem használ AI-szolgáltatást, fiókot vagy fizetős API-kulcsot. A teljes közhiteles gépi cégadat-hozzáférés külön [Egyedi Megállapodás](https://ceginformaciosszolgalat.kormany.hu/egyedi-megallapodas) alapján lehetséges, havonta elszámolt díjakkal; ez nincs bekötve és nem szükséges az ingyenes alappályához. A cégnév és a törzsszám alapján célzott lekérdezéseket végez; nem gyűjt egész nemzeti adatbázisokat.
+A cél, hogy a vállalkozások, újságírók, kutatók és beszerzők előfizetés nélkül, azonosítható forrásokból végezhessenek vállalati átvilágítást. A nyilvános alappálya nem használ AI-szolgáltatást, fiókot vagy fizetős API-kulcsot. A teljes közhiteles gépi cégadat-hozzáférés külön [Egyedi Megállapodás](https://ceginformaciosszolgalat.kormany.hu/egyedi-megallapodas) alapján lehetséges, havonta elszámolt díjakkal; ez nincs bekötve és nem szükséges az ingyenes alappályához. A cégnév és a törzsszám alapján célzott lekérdezéseket végez; nem gyűjt egész nemzeti adatbázisokat.
 
 ![Az OpenCég első kiadásának felülete, fiktív példa](docs/preview.png)
 
-## Gyors kezdés (macOS / Linux)
+## Letöltés – saját gépre, ingyenesen
+
+**[Letölthető asztali csomagok a GitHub Releases oldalon](https://github.com/kalmardani/openceg/releases/latest).** Az architektúrádnak megfelelő kiadást válaszd:
+- Windows x64: `OpenCeg-Windows-x64.zip`, kicsomagolás után `OpenCeg.exe`.
+- macOS Apple Silicon: `OpenCeg-macOS-arm64.zip`; Intel: `OpenCeg-macOS-x64.zip`, kicsomagolás után az `OpenCeg.app`.
+- Linux x64 / ARM64: a megfelelő `OpenCeg-Linux-*.tar.gz`, kicsomagolás után az `OpenCeg` futtatható állomány.
+
+Az app automatikusan megnyitja az alapértelmezett böngészőben a helyi felületet, egy szabad `127.0.0.1` porton. Nem telepít rendszerszolgáltatást, nem nyit nyilvános webportot, nem kér előfizetést, AI API-kulcsot vagy Python-telepítést. A Bezárás gomb leállítja a helyi szervert. Minden célplatformon az adott build tényleges futtatási smoke tesztje után kerül fel a csomag.
+
+A macOS alkalmazás ad-hoc aláírt, nem Apple Developer ID-val notarizált; a Windows kiadás nem kereskedelmi Authenticode-aláírásos. A rendszer esetleg megakadályozza az indítást: ilyenkor ne kapcsold ki a védelmi funkciókat, használd a következő, dokumentált forráskódos telepítést vagy egy későbbi aláírt kiadást. Minden csomaghoz SHA-256 ellenőrzőösszeg tartozik.
+
+### Valós idejű és helyi adatok
+
+Minden új átvilágításkor a program élő lekérdezést végez a rendelkezésre álló NAV, TED, GLEIF és VIES forrásokból. Egyes NAV-listák havonta/negyedévente frissített közzétételek, ezért a friss lekérdezés nem jelent valós idejű hivatalos adatállapotot; a forrásdátum mindig látható. A helyi CORDIS-index első letöltése és későbbi frissítése a webfelület **EU projektadatok frissítése** gombjával kezdeményezhető (kb. 100 MB, nem kell előfizetés).
+
+### Saját cégadatbázis
+
+A **Mentés a gépre** gombbal helyi SQLite-adatbázisba menthető minden átvilágítás, az importált bizonyítékokkal és a lekérdezés dátumával együtt. Nincs felhőszinkron vagy megosztás. A **Saját cégadatbázis** panelen a mentések kereshetők és visszanyithatók, két mentett állapot összehasonlítható (azonos cég: változások; két cég: közös évekből származó pénzügyi mutatók). A helyi mentés nem központi cégadat-állomány vagy közhiteles cégjegyzék, hanem a felhasználó saját jelentésarchívuma. A mentések a felhasználó gépén a `~/.local/share/openceg/portfolio.sqlite3` fájlban találhatók, külön menthetők.
+
+## Gyors kezdés forráskódból (macOS / Linux)
 
 Python 3.9+ és internetkapcsolat szükséges.
 
@@ -112,7 +131,7 @@ Az open-source licenc a **szoftverre** vonatkozik, nem ad újrafelhasználási v
 3. **Pénzügyi adatbázis**: beszámolók egységesítése; deviza, ezer Ft/Ft egység, időszak, konszolidált/egyedi jelleg, javított beszámolók, saját tőke, likviditás, adósság, árbevétel és létszám. Független visszaellenőrzés.
 4. **Cégkapcsolati háló**: időbélyegzett jogi személyek, tulajdonosi és vezetői szerepek megfelelő jogalappal; forrás és bizonyosság minden élen; valódi tulajdonosi arányok, adatvédelmi korlátozások.
 5. **Hazai hatósági integráció**: EKR exportok, Cégközlöny, GVH, NAV egyes adatbázisok és közpénzügyi adatforrások engedélyezett kapcsolatai. Időbeli változások, adatfrissítés és bizonyítékváltozás-figyelés.
-6. **Helyi munkafolyamat:** saját gépen tárolt, jóváhagyott vállalati jelentések és változásfigyelés, forráskorrekciók, mobilbarát helyi felület, dokumentált API, semleges pénzügyi indikátorok. Nincs központi adatgyűjtés vagy nyilvános webhosztolás.
+6. **Helyi munkafolyamat:** saját gépen tárolt vállalati jelentések, állapotok és azonos éves pénzügyi mutatók összevetése már elérhető; automatikus változásfigyelés további fejlesztés, forráskorrekciók, mobilbarát helyi felület, dokumentált API, semleges pénzügyi indikátorok. Nincs központi adatgyűjtés vagy nyilvános webhosztolás.
 7. **Kiadási kapu**: független mintaellenőrzés kis- és nagyvállalatok, azonos nevű cégek, megszűnt cégek, hiányzó rekordok és téves találatok esetében; forrásonkénti lefedettségmérés. Csak igazolt funkcióknál állítható kiváltás.
 
 ## Fejlesztés
@@ -121,4 +140,4 @@ Az open-source licenc a **szoftverre** vonatkozik, nem ad újrafelhasználási v
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-API: GET /health, GET /api/search?name=..., POST /api/check (JSON: name, tax_id, registration_number, since), POST /api/import (JSON: kind: registry vagy accounts, pdf: Base64, tax_id, registration_number). A kiszolgáló csak loopback címen indul; nem production webszerver. A projekt MIT licencű. A projekt célja tartósan helyi, saját célú használat; nem tervezünk központi nyilvános webszolgáltatást.
+API: GET /health, GET /api/search?name=..., POST /api/check (JSON: name, tax_id, registration_number, since), POST /api/import (JSON: kind: registry vagy accounts, pdf: Base64, tax_id, registration_number), GET /api/portfolio, GET /api/snapshot?id=..., POST /api/save (report objektum), POST /api/compare (first és second jelentésazonosítók), GET /api/cordis-status, POST /api/cordis-refresh. A kiszolgáló csak loopback címen indul; nem production webszerver. A projekt MIT licencű. A projekt célja tartósan helyi, saját célú használat; nem tervezünk központi nyilvános webszolgáltatást.

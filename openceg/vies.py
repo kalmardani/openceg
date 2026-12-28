@@ -2,7 +2,8 @@
 This checks intra-EU VAT registration, not domestic company or VAT status.
 """
 import datetime as dt, re, xml.etree.ElementTree as ET
-from urllib.request import Request,urlopen
+from urllib.request import Request
+from .network import urlopen
 from urllib.parse import urlparse
 URL="https://ec.europa.eu/taxation_customs/vies/services/checkVatService"
 WSDL="https://ec.europa.eu/taxation_customs/vies/checkVatService.wsdl"
