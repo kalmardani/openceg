@@ -28,7 +28,7 @@ class Handler(BaseHTTPRequestHandler):
         if p.path in ("/","/app.js","/style.css"):
             files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/style.css":("style.css","text/css")}
             f,ctype=files[p.path]; return self.respond(200,(STATIC/f).read_bytes(),ctype+"; charset=utf-8")
-        if p.path=="/health": return self.respond(200,{"ok":True,"version":"0.2.0"})
+        if p.path=="/health": return self.respond(200,{"ok":True,"version":"0.3.0"})
         if p.path=="/api/search":
             q=parse_qs(p.query)
             if not SLOTS.acquire(False):return self.respond(429,{"error":"Folyamatban lévő keresés."})

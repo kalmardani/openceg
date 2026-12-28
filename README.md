@@ -1,6 +1,6 @@
 # OpenCég
 
-**Nyílt forráskódú, magyar vállalati átvilágítás.** V0.2 – működő helyi kiadás, nem az OPTEN teljes adatbázisának másolata.
+**Nyílt forráskódú, magyar vállalati átvilágítás.** V0.3 – működő helyi kiadás, nem az OPTEN teljes adatbázisának másolata.
 
 A cél, hogy a vállalkozások, újságírók, kutatók és beszerzők előfizetés nélkül, azonosítható forrásokból végezhessenek vállalati átvilágítást. A program nem használ AI-szolgáltatást, fiókot vagy fizetős API-kulcsot. A teljes közhiteles gépi cégadat-hozzáférés külön [Egyedi Megállapodás](https://ceginformaciosszolgalat.kormany.hu/egyedi-megallapodas) alapján lehetséges, havonta elszámolt díjakkal; ez nincs bekötve és nem szükséges az ingyenes alappályához. A cégnév és a törzsszám alapján célzott lekérdezéseket végez; nem gyűjt egész nemzeti adatbázisokat.
 
@@ -36,12 +36,48 @@ Az alkalmazás cégnév és magyar adószám alapján működik. A cégjegyzéks
 
 A keresőoldalakon emberi/botellenőrzés lehet. A program nem automatizálja ezek megoldását, nem gyűjt tömegesen, nem kerül meg korlátozást. Az [e-beszámoló felhasználási feltételei](https://e-beszamolo.im.gov.hu/oldal/kezdolap/) a hitelezővédelmi célú, nem tömeges használatot engedik; az [ingyenes céginformáció útmutatója](https://www.e-cegjegyzek.hu/html/ceginformacio.htm?v=032) ismerteti a cégjegyzék egyedi keresését és a letölthető kivonatokat. A felhasználó által importált PDF formátumát és belső egyezéseit ellenőrizzük, de eredetiségét vagy aktualitását nem hitelesítjük. A beszámolókhoz jelenleg az egyedi, naptári éves, HUF OBR-nyomtatványok támogatottak (éves, egyszerűsített, mikrogazdálkodói, akár többoldalas); más formátum visszautasítható. Kézi bevitel továbbra is lehetséges.
 
+## Opcionális NAV Online Számla API
+
+Az [Online Számla v3 hivatalos API-ja](https://github.com/nav-gov-hu/Online-Invoice) a `queryTaxpayer` műveleten keresztül ellenőrzi a belföldi adószámot; szervezeti adóalanynál visszaadhat nevet, adószámot, székhelyet. **Ez nem DÁP-API, és nem teljes cégjegyzék.** Saját, jogosult NAV Online Számla technikai felhasználó szükséges. Az OpenCég csak ezt az olvasási műveletet használja, nem kér számlaadatot és nem küld be számlát. Külön, legkisebb szükséges jogosultságú technikai fiók javasolt a [hivatalos NAV felületen](https://onlineszamla.nav.gov.hu/).
+
+**Biztonságos, egyszeri helyi beállítás** az operációs rendszer kulcstárával (opcionális függőség):
+
+```sh
+.venv/bin/python -m pip install keyring
+.venv/bin/python -m openceg.nav_taxpayer configure
+OPENCEG_NAV_KEYRING=1 .venv/bin/python -m openceg.server
+```
+
+A konfiguráló program interaktívan kéri a saját adószám első 8 számjegyét, a technikai felhasználónevet, jelszót és XML-aláírókulcsot, és a felhasználó OS-kulcstárába írja. Csak felismert macOS Keychain / Windows Credential Locker / Linux Secret Service vagy KWallet backend engedélyezett, fájlalapú kulcstár nem. A böngészőfelület nem kéri a titkokat, az alkalmazás nem naplózza őket és nem adja tovább a NAV-on kívül. Alternatívaként az adott folyamatban a `OPENCEG_NAV_LOGIN`, `OPENCEG_NAV_PASSWORD`, `OPENCEG_NAV_SIGNING_KEY`, `OPENCEG_NAV_OWN_TAX` környezeti változókkal adható meg a konfiguráció. A változókat titokkezelőből vagy biztonságos interaktív shellben állítsd be; ne írd a git-repositoryba. Új technikai fiók nélkül az adapter inaktív. Az adapter szintetikus request-signature és response teszteken ellenőrzött, valódi technikai fiókkal történő próba még szükséges. Ne küldd el a jelszót chatben vagy hibajegyben.
+
+## DÁP, KAÜ és bírósági iratok
+
+A [DÁP eAzonosítás/HAASZ](https://szeusz.gov.hu/szeusz/EAZONHAASZ) csatlakozás külön szolgáltatói és műszaki megállapodás alapján a felhasználó azonosítására és hozzájárulásos adatátadására szolgál. Nem olyan univerzális hozzáférési token, amely más állami szolgáltatásokhoz vagy tetszőleges vállalatok nyilvántartási adataihoz hozzáférést ad. Az alkalmazás nem kér DÁP PIN-t, nem másol vagy tárol KAÜ-munkamenetsütiket, és nem hív nem dokumentált állami belső interfészt.
+
+Az [e-cégbetekintés](https://eakta.birosag.hu/Cegbetekintes/) hivatalos, nyilvános cégiratkeresője DÁP/Ügyfélkapu+ bejelentkezéssel 24 óránként legfeljebb 100 keresést enged. A munkamenet élettartamát a szolgáltató szabályozza; egy alkalommal ugyanazon hivatalos böngészőmunkamenetben több egyedi irat kereshető, amíg engedélyezett. E-szignó szükséges lehet a letöltött elektronikus iratok megtekintéséhez. Az OpenCég jelenleg közvetlen linket biztosít, nem automatikus bírósági iratlekérdezést; nem találtunk dokumentált nyilvános bírósági cégirat API-t. Az IM közhiteles XML-adatszolgáltatása külön, díjköteles egyedi megállapodással integrálható.
+
+## CORDIS: EU-s kutatási projektek saját helyi indexből
+
+A [CORDIS szolgáltatás](https://cordis.europa.eu/about/services/en) a Horizon 2020 (2014–2020) és Horizon Europe (2021–2027) projekt- és résztvevői adatállományait nyílt gépi formátumban publikálja. Az OpenCég csak a magyar szervezeti részvételi rekordokat és az azokhoz tartozó projektmezőket indexeli, az adatokat nem tárolja központilag. Helyi, felhasználói opció, nincs külső API-kulcs:
+
+```sh
+.venv/bin/python -m openceg.cordis refresh
+```
+
+A frissítés a két hivatalos ZIP-et letölti (összesen körülbelül 100 MB), ellenőrzi a katalógusban közzétett forrást és licencet, létrehozza a néhány MB-os SQLite-indexet a `~/.cache/openceg/cordis.sqlite3` helyen. Az indexképzés ellenőrzi a táblákat, a projektazonosítókat, megőrzi a forrásdátumot, SHA-256 ujjlenyomatot és a katalóguslinket. Az adatállomány a felhasználó saját gépén marad. A következő cégátvilágítás helyből olvassa, nem tölti le ismét az egész állományt. Havonta frissíthető, 90 nap után a találatot elavult forrásként jelöli. Pontos adószám-egyezés külön a névjelölttől; nincs automatikus támogatási összesítés vagy teljes projektösszeg téves hozzárendelése.
+
+Forrás: CORDIS, © Európai Unió; [Horizon Europe katalógus](https://data.europa.eu/data/datasets/cordis-eu-research-projects-under-horizon-europe-2021-2027), [Horizon 2020 katalógus](https://data.europa.eu/data/datasets/cordish2020projects), az Európai Bizottság [2011/833/EU újrahasznosítási határozata](https://eur-lex.europa.eu/eli/dec/2011/833/oj). A publikált EU-hozzájárulás nem szükségszerűen tényleges kifizetés. A [Financial Transparency System](https://ec.europa.eu/budget/financial-transparency-system/) további EU-támogatásokat és szerződéseket fed le, külön kereséssel; jelenleg kézi út, nem automatikus API.
+
 ## Mit tud most?
 
 - NAV nagy összegű adóhiány: negyedéves XLS, adószám-egyezés, adatállapot és fájl-ujjlenyomat.
 - NAV 180 napos nagy adótartozás: hivatalos vállalati PDF, sor- és oldalszám, sorfolytonosság-ellenőrzés.
 - TED közbeszerzési hirdetményjelöltek: név és törzsszám szerinti lekérdezés, forráslink; nem téveszti össze a találatot a tényleges nyertes szerződéssel.
 - GLEIF LEI-névkeresés, bejegyzési azonosító, LEI státusz, rendelkezésre álló számviteli anyavállalati kapcsolat vagy jelentési kivétel.
+- Két hivatalos NAV munkaügyi XLSX-lista: be nem jelentett foglalkoztatás és rendezetlen munkaügyi kapcsolatok, pontos céges adószám szerint.
+- CORDIS Horizon 2020 és Horizon Europe helyi index, ha a felhasználó letöltötte.
+- Opcionális NAV Online Számla belföldi adózó-API, saját technikai felhasználóval.
+- Bírósági e-cégbetekintés hivatalos böngészős elérése DÁP/Ügyfélkapu+ bejelentkezéssel.
 - VIES közösségi áfa-azonosító ellenőrzése a hivatalos SOAP API-n (nem belföldi adószám-ellenőrzés).
 - Automatikus helyi PDF-import a Tárolt cégkivonathoz és az OBR-beszámolóhoz: tételsor-bizonyíték, SHA-256 és szervezeti adatok.
 - Beszámolóadatok kézi rögzítése (nettó árbevétel, adózott eredmény, saját tőke, forrás), eredményhányad, növekedés és veszteséges évek.
@@ -57,6 +93,11 @@ A keresőoldalakon emberi/botellenőrzés lehet. A program nem automatizálja ez
 | [NAV adótartozás](https://nav.gov.hu/adatbazisok/adoslista/hiany_hatralek_1201188187115/adotartozasrendelkezoadozoknem/nemmagan180) | automatikus PDF | 180 napon át fennálló nagy adótartozás, nem teljes tartozásállomány |
 | [TED](https://docs.ted.europa.eu/api/latest/search.html) | hivatalos nyílt API | közzétett hirdetmények; első 25 jelölt, teljes találatszám külön |
 | [GLEIF](https://www.gleif.org/en/lei-data/gleif-api) | hivatalos nyílt API | LEI-vel rendelkező jogi személyek; nem teljes magyar cégjegyzék |
+| [NAV foglalkoztatási listák](https://nav.gov.hu/adatbazisok/benemjelentett) | két automatikus XLSX | közzétett hatósági döntések, nem általános munkaügyi értékelés |
+| [NAV Online Számla](https://github.com/nav-gov-hu/Online-Invoice) | opcionális hitelesített API | belföldi adószám, szervezeti név és cím |
+| [CORDIS](https://cordis.europa.eu/about/services/en) | két hivatalos CSV ZIP, saját helyi index | magyar szervezetek EU kutatási projektjei |
+| [E-cégbetekintés](https://eakta.birosag.hu/Cegbetekintes/) | DÁP/Ügyfélkapu+ saját munkamenet | nyilvános cégiratok, nincs automatikus API |
+| [FTS](https://ec.europa.eu/budget/financial-transparency-system/) | kézi portál | EU-támogatások, szerződések |
 | [VIES](https://ec.europa.eu/taxation_customs/vies/checkVatService.wsdl) | hivatalos SOAP API | közösségi áfa-regisztráció |
 | [e-beszámoló](https://e-beszamolo.im.gov.hu/oldal/kezdolap/) | egyedi böngészős letöltés és automatikus helyi PDF-import | hivatalos mérleg és eredménykimutatás |
 | [IM Cégportál](https://cegportal.im.gov.hu/frontend/ceginformacio/ceg) / [e-cégjegyzék](https://www.e-cegjegyzek.hu/) | egyedi böngészős letöltés és automatikus helyi PDF-import | kivonat szerinti cégjegyzéki adatok, nem élő státusz |

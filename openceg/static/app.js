@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
-const labels={igazolt:"Azonosított adat",talalat:"Találat",talalat_jelolt:"Találatjelöltek",nincs_talalat:"Nincs találat a forrásban",reszleges:"Részleges",nem_ertekelheto:"Nem ellenőrzött"};
-const names={vies:"VIES · Közösségi adószám",nav:"NAV · Nagy adóhiány",nav_debt:"NAV · Tartós adótartozás",ted:"TED · Közbeszerzések",gleif:"GLEIF · LEI-azonosítás"};
+const labels={nem_konfiguralt:"Opcionális · nincs beállítva",igazolt:"Azonosított adat",talalat:"Találat",talalat_jelolt:"Találatjelöltek",nincs_talalat:"Nincs találat a forrásban",reszleges:"Részleges",nem_ertekelheto:"Nem ellenőrzött"};
+const names={cordis:"CORDIS · EU kutatási támogatások",nav_employment:"NAV · Be nem jelentett foglalkoztatás",nav_labour:"NAV · Munkaügyi kapcsolatok",nav_taxpayer:"NAV · Belföldi adózó (opcionális API)",vies:"VIES · Közösségi adószám",nav:"NAV · Nagy adóhiány",nav_debt:"NAV · Tartós adótartozás",ted:"TED · Közbeszerzések",gleif:"GLEIF · LEI-azonosítás"};
 let report=null;let initialCompany=null;
 function el(tag,text,cls){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x}
 function add(parent,tag,text,cls){const x=el(tag,text,cls);parent.append(x);return x}
@@ -13,7 +13,7 @@ function metric(p,value,title){const m=add(p,"div",undefined,"metric");add(m,"st
 async function request(path,params){const r=await fetch(path,params);const d=await r.json();if(!r.ok)throw Error(d.error||"Sikertelen lekérdezés");return d}
 function busy(on){$("run").disabled=on;$("find").disabled=on;$("demo").disabled=on}
 $("check").addEventListener("submit",async e=>{
- e.preventDefault();busy(true);$("candidates").replaceChildren();note("Öt nyilvános lekérdezés folyamatban…");
+ e.preventDefault();busy(true);$("candidates").replaceChildren();note("Nyilvános források és a beállított opcionális NAV API ellenőrzése…");
  try{if(documentImports.some(x=>!matchingDoc(x,{tax_id:$("tax").value.trim(),registration_number:$("reg").value.trim()})))throw Error("A betöltött iratok másik céghez tartoznak. Távolítsd el őket.");const d=await request("/api/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("name").value,tax_id:$("tax").value,registration_number:$("reg").value})});render(d);applyDocuments();note("Jelentés elkészült. Az elérhetetlen vagy hiányos források külön jelölve.")}
  catch(e){note(e.message,true)}finally{busy(false)}
 });
@@ -27,7 +27,7 @@ $("find").onclick=async()=>{
 function render(d){
  report=d;initialCompany={...d.company};$("report").hidden=false;$("company").textContent=d.company.name;$("meta").textContent=[d.company.tax_id,d.company.registration_number,d.demo?"FIKTÍV MINTA":new Date(d.checked_at).toLocaleString("hu-HU"),"Azonosítás: megadott adatok"].filter(Boolean).join(" · ");
  $("disclaimer").textContent=d.disclaimer;$("overview").replaceChildren();$("checks").replaceChildren();
- const vals=Object.values(d.checks);
+ const vals=Object.values(d.checks).filter(v=>v.status!=="nem_konfiguralt");
  metric($("overview"),vals.filter(v=>v.status!=="nem_ertekelheto").length+"/"+vals.length,"Elérhető automatikus forrás");
  metric($("overview"),vals.filter(v=>["reszleges","nem_ertekelheto"].includes(v.status)).length,"Hiányos vagy nem elérhető automatikus forrás");
  metric($("overview"),d.manual_checks.length,"Kézi hatósági ellenőrzés");
@@ -35,9 +35,16 @@ function render(d){
   const p=add($("checks"),"article",undefined,"checkcard");badge(p,c.status);add(p,"h3",names[key]||key);
   if(c.reason)add(p,"p",c.reason,"error");
   if(c.as_of)add(p,"p","Adatállapot: "+c.as_of);
+  if(c.valid_domestic_tax!==undefined)add(p,"p",c.tax_root+" · "+(c.valid_domestic_tax?"Érvényes belföldi adószám":"Nem igazolt érvényes belföldi adószám"));
+  if(c.official_name)add(p,"p","NAV szerinti név: "+c.official_name);
+  if(c.full_tax_id)add(p,"p","NAV szerinti adószám: "+c.full_tax_id);
+  if(c.registered_office)add(p,"p","NAV szerinti cím: "+c.registered_office);
   if(c.valid_eu_vat!==undefined)add(p,"p",c.vat_number+" · "+(c.valid_eu_vat?"Érvényes közösségi adószám":"Nem szerepel érvényesként a VIES-ben"));
   if(c.rows_checked!==undefined)add(p,"p",c.rows_checked+" rekord átvizsgálva · "+(c.matches||[]).length+" egyezés.");
-  for(const m of c.matches||[]){const r=add(p,"div",undefined,"item");add(r,"strong",m.name||"Adószám-egyezés");add(r,"p",m.assessed_tax_deficit_huf!==undefined?"Megállapított adóhiány: "+String(m.assessed_tax_deficit_huf)+" Ft":"Adószám-egyezés a "+m.page+". oldalon, "+m.row+". sorban.")}
+  if(key==="cordis"&&c.total_matches!==undefined)add(p,"p",c.total_matches+" részvételi rekord; megjelenítve: "+(c.matches||[]).length+(c.truncated?" (részlista)":""));
+  if(key==="cordis")for(const dataset of c.datasets||[])add(p,"p",dataset.program+" · "+dataset.as_of+" · "+dataset.rows+" magyar részvételi rekord","small");
+  if(key==="cordis")for(const m of c.matches||[]){const r=add(p,"div",undefined,"item");add(r,"strong",m.acronym+" · "+m.title);add(r,"p",m.official_name+" · "+m.match_type+" · "+m.role);add(r,"p","EU-hozzájárulás (részvételi adat, EUR): "+(m.net_ec_contribution_eur??m.ec_contribution_eur??"nincs adat"));link(r,"CORDIS projekt ↗",m.source_url)}
+  if(key!=="cordis")for(const m of c.matches||[]){const r=add(p,"div",undefined,"item");add(r,"strong",m.name||"Adószám-egyezés");add(r,"p",m.assessed_tax_deficit_huf!==undefined?"Megállapított adóhiány: "+String(m.assessed_tax_deficit_huf)+" Ft":m.publication_date?"Adószám-egyezés · közzététel: "+m.publication_date+" · "+m.row+". Excel-sor":"Adószám-egyezés a "+m.page+". oldalon, "+m.row+". sorban.")}
   if(c.total_notices!==undefined)add(p,"p",c.total_notices+" hirdetményjelölt; megjelenítve: "+c.returned_notices+(c.truncated?" (nem teljes lista)":""));
   for(const n of c.notices||[]){const r=add(p,"div",undefined,"item");add(r,"strong",n.publication_number+(n.tax_id_matches_notice?" · azonosító szerepel":" · névjelölt"));add(r,"p",(n.title||[]).join(" / ").slice(0,220));link(r,"Hirdetmény ↗",n.source_url)}
   for(const n of c.entries||[]){const r=add(p,"div",undefined,"item");add(r,"strong",n.name);add(r,"p",[n.registration_number,n.lei_status].filter(Boolean).join(" · "));link(r,"LEI rekord ↗",n.source_url)}
@@ -90,7 +97,7 @@ $("download").onclick=()=>{try{const data=completeReport();const u=URL.createObj
 $("print").onclick=()=>{try{completeReport();window.print()}catch(e){alert(e.message)}};
 $("demo").onclick=()=>{
 if(documentImports.length){note("A fiktív példához előbb távolítsd el az importált iratokat.",true);return}
-const checked_at=new Date().toISOString();render({schema_version:1,demo:true,company:{name:"Fiktív Minta Kft.",tax_id:"DEMO",registration_number:"",identity_status:"fictional"},checked_at,checks:{vies:{status:"nem_ertekelheto",reason:"Fiktív példa, nincs élő lekérdezés."},nav:{status:"nem_ertekelheto",reason:"Fiktív példa, nincs élő lekérdezés."},nav_debt:{status:"nem_ertekelheto",reason:"Fiktív példa, nincs élő lekérdezés."},ted:{status:"nem_ertekelheto",reason:"Fiktív példa, nincs élő lekérdezés."},gleif:{status:"nem_ertekelheto",reason:"Fiktív példa, nincs élő lekérdezés."}},manual_checks:[{id:"registry",label:"Cégjegyzék",source_url:"https://www.e-cegjegyzek.hu/",status:"nem_ertekelheto"},{id:"accounts",label:"Beszámoló",source_url:"https://e-beszamolo.im.gov.hu/",status:"nem_ertekelheto"}],disclaimer:"Kizárólag fiktív bemutató, nem egy valós társaság adatai."});
+const checked_at=new Date().toISOString();render({schema_version:1,demo:true,company:{name:"Fiktív Minta Kft.",tax_id:"DEMO",registration_number:"",identity_status:"fictional"},checked_at,checks:{cordis:{status:"nem_konfiguralt",reason:"Fiktív példa."},nav_employment:{status:"nem_ertekelheto",reason:"Fiktív példa."},nav_labour:{status:"nem_ertekelheto",reason:"Fiktív példa."},nav_taxpayer:{status:"nem_konfiguralt",reason:"Opcionális NAV technikai fiók nincs megadva."},vies:{status:"nem_ertekelheto",reason:"Fiktív példa, nincs élő lekérdezés."},nav:{status:"nem_ertekelheto",reason:"Fiktív példa, nincs élő lekérdezés."},nav_debt:{status:"nem_ertekelheto",reason:"Fiktív példa, nincs élő lekérdezés."},ted:{status:"nem_ertekelheto",reason:"Fiktív példa, nincs élő lekérdezés."},gleif:{status:"nem_ertekelheto",reason:"Fiktív példa, nincs élő lekérdezés."}},manual_checks:[{id:"registry",label:"Cégjegyzék",source_url:"https://www.e-cegjegyzek.hu/",status:"nem_ertekelheto"},{id:"accounts",label:"Beszámoló",source_url:"https://e-beszamolo.im.gov.hu/",status:"nem_ertekelheto"}],disclaimer:"Kizárólag fiktív bemutató, nem egy valós társaság adatai."});
 const demo=[[2023,95000000,-4000000,15000000],[2024,108000000,2000000,17000000],[2025,131000000,7000000,24000000]];
 [...$("fin").tBodies[0].rows].forEach((r,i)=>[...r.querySelectorAll("input")].forEach((x,j)=>x.value=j===4?"https://example.com/fictional":demo[i][j]));calculate();note("Fiktív minta: nincs külső lekérdezés, a pénzügyek kitaláltak.")
 };
