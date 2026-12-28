@@ -25,8 +25,8 @@ def parse_pages(pages,root):
     for i,page in enumerate(pages,1):
         if not page.strip(): raise ValueError("Nem olvasható PDF-oldal")
         for line in page.splitlines():
-            tail=re.search(r"\s{2,}(\d{8})\s*$",line)
-            row=re.match(r"^\s*(\d+)\s+.+?\s{2,}(\d{8})\s*$",line)
+            tail=re.search(r"\s+(\d{8})\s*$",line)
+            row=re.match(r"^\s*(\d+)\s+.+?\s+(\d{8})\s*$",line)
             if tail and not row: unmapped+=1
             if not row: continue
             n=int(row[1]);seq.append(n)

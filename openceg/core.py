@@ -91,7 +91,7 @@ def gleif_check(name, reg=""):
             except Exception:
                 relations.append({"role":role,"status":"nem_ertekelheto","source_url":link})
         result["selected"]=entity; result["relationships"]=relations
-        result["status"]="igazolt" 
+        result["status"]="igazolt"
     result["scope"]+=" A LEI anyavállalati adatok számviteli konszolidációt mutatnak, nem teljes tulajdonosi hálót; a LEI-állapot nem hazai cégállapot."
     return result
 def nav_check(tax):
